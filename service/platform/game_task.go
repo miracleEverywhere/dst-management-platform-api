@@ -33,10 +33,19 @@ const (
 	gameTaskReadBufSize = 4096
 
 	// gameTaskFlushInterval 未换行片段的刷出间隔。进度条只有 \r 没有 \n，
-	// 靠定时刷出保证长下载期间前端仍有实时反馈。
+	// 靠定时刷出保证长下载期间前端仍有实时反馈；它还兜住合流缓冲的尾巴，
+	// 让「最后几行」最迟 500ms 内发出。
 	gameTaskFlushInterval = 500 * time.Millisecond
 
-	// gameTaskPendingMax 单行长度上限，超过就强制刷出，避免无换行输出把内存撑大
+	// gameTaskEmitInterval 已成型输出（以 \n 结尾的行）的合流窗口。
+	// 安装输出每秒可能几十到几百行，一行一帧会把浏览器主线程打满：前端每收到一帧
+	// 就要重渲染整个日志列表，并对几千行做一次强制重排。把窗口内的行攒成一段再发，
+	// 帧率压到最多 10 帧/秒，前端单帧开销不变而总开销下降一个数量级以上，
+	// 100ms 的延迟对安装日志不可感知。
+	gameTaskEmitInterval = 100 * time.Millisecond
+
+	// gameTaskPendingMax 单段输出上限：未换行的半行超过它就按行刷出；
+	// 待发缓冲超过它也立刻发出，避免突发大量输出攒成一大块或把内存撑大。
 	gameTaskPendingMax = 8 << 10
 )
 
@@ -177,6 +186,8 @@ func runGameTaskScript(action, script string) {
 	go func() {
 		defer flushWG.Done()
 
+		// 定时刷出有两个作用：让只有 \r 的进度条保持实时反馈；
+		// 兜住合流缓冲的尾巴，保证突发输出结束后残留的几行最迟 500ms 内发出
 		ticker := time.NewTicker(gameTaskFlushInterval)
 		defer ticker.Stop()
 		for {
@@ -284,21 +295,29 @@ func (st *gameTaskStripState) filter(p []byte) []byte {
 //   - 单独出现的 \r 表示「覆盖当前行」（进度条原地刷新），丢弃尚未刷出的半行，
 //     避免日志里堆几百行半截进度
 //   - 只有 \r 没有 \n 的输出靠定时 Flush 刷出，保证长任务仍有实时反馈
+//   - 已成型（以 \n 结尾）的行先攒进待发缓冲，按 gameTaskEmitInterval 合流成
+//     一段再发，避免一行一条 SSE 帧把浏览器打死
 //
 // 刷出规则保证每段输出都以换行结尾，前端可以直接按行追加到列表里。
 type gameTaskLineWriter struct {
-	mu        sync.Mutex
+	mu sync.Mutex
+	// pending 是还在写入的当前行，单独 \r 会把它整行丢弃
 	pending   []byte
 	crPending bool
-	emit      func([]byte)
-	strip     gameTaskStripState
+	// out 是已经成型、等待合流发出的行；不受 \r 覆盖语义影响
+	out []byte
+	// lastEmit 上次真正发出输出的时间，用于控制合流窗口
+	lastEmit time.Time
+	emit     func([]byte)
+	strip    gameTaskStripState
 }
 
 func newGameTaskLineWriter(emit func([]byte)) *gameTaskLineWriter {
 	return &gameTaskLineWriter{emit: emit}
 }
 
-// Write 追加一段原始 PTY 输出
+// Write 追加一段原始 PTY 输出。
+// 成型的行只是攒进待发缓冲，由 emitLocked 决定什么时候真正发出。
 func (w *gameTaskLineWriter) Write(p []byte) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -306,7 +325,8 @@ func (w *gameTaskLineWriter) Write(p []byte) {
 	for _, b := range w.strip.filter(p) {
 		if w.crPending {
 			w.crPending = false
-			// 单独 \r：覆盖当前行，丢弃还没刷出的半行
+			// 单独 \r：覆盖当前行，丢弃还没成型的半行。
+			// 已成型的内容在 w.out 里，不受影响
 			if b != '\n' {
 				w.pending = w.pending[:0]
 			}
@@ -314,8 +334,10 @@ func (w *gameTaskLineWriter) Write(p []byte) {
 
 		switch b {
 		case '\n':
-			w.pending = append(w.pending, '\n')
-			w.flushLocked()
+			w.out = append(w.out, w.pending...)
+			w.out = append(w.out, '\n')
+			w.pending = w.pending[:0]
+			w.emitLocked(false)
 		case '\r':
 			w.crPending = true
 		default:
@@ -324,19 +346,23 @@ func (w *gameTaskLineWriter) Write(p []byte) {
 	}
 
 	if len(w.pending) >= gameTaskPendingMax {
-		w.flushLocked()
+		w.completeLineLocked()
 	}
+	w.emitLocked(false)
 }
 
-// Flush 刷出尚未换行的残留内容，由定时器调用
+// Flush 把残留内容按行补全并立即发出。由定时器（进度条反馈、兜住合流尾巴）
+// 和任务结束调用。
 func (w *gameTaskLineWriter) Flush() {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
-	w.flushLocked()
+	w.completeLineLocked()
+	w.emitLocked(true)
 }
 
-func (w *gameTaskLineWriter) flushLocked() {
+// completeLineLocked 把未结束的半行补成以换行结尾的一行，挪进待发缓冲
+func (w *gameTaskLineWriter) completeLineLocked() {
 	if len(w.pending) == 0 {
 		return
 	}
@@ -344,10 +370,27 @@ func (w *gameTaskLineWriter) flushLocked() {
 	if w.pending[len(w.pending)-1] != '\n' {
 		w.pending = append(w.pending, '\n')
 	}
-
-	out := make([]byte, len(w.pending))
-	copy(out, w.pending)
+	w.out = append(w.out, w.pending...)
 	w.pending = w.pending[:0]
+}
+
+// emitLocked 发出待发缓冲。
+// force 为 false 时只在合流窗口到期或待发量达到上限时发出，
+// 从而把「一行一帧」压成「最多 10 帧/秒」；force 用于定时器与任务结束时的收尾。
+func (w *gameTaskLineWriter) emitLocked(force bool) {
+	if len(w.out) == 0 {
+		return
+	}
+
+	if !force && len(w.out) < gameTaskPendingMax && time.Since(w.lastEmit) < gameTaskEmitInterval {
+		return
+	}
+
+	out := make([]byte, len(w.out))
+	copy(out, w.out)
+	// 复用底层数组：out 已是独立副本，这里截断不会影响已发出的内容
+	w.out = w.out[:0]
+	w.lastEmit = time.Now()
 
 	w.emit(out)
 }
