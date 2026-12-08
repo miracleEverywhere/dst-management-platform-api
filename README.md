@@ -64,22 +64,15 @@
 
 ## :cherries: 推广
 
-### 汉堡云
+### 腾讯云
 
-[汉堡云服务器](https://hbyidc.com/recommend/OKkxTzgMP6k7)，专为饥荒打造！官方合作商「汉堡云」带来高性能游戏服务器，首月低至6折！
+【腾讯云】云服务器、云数据库、COS、CDN、短信等云产品特惠热卖中，[查看详情](https://curl.qcloud.com/2hqqUCWI)
 
-- 云产品：NAT云（游戏云电脑）/ 云服务器ECS等多款上云产品
-- 地域选择： 湖北襄阳 / 内蒙古呼和浩特 / 江苏宿迁 / 中国香港 / 美国洛杉矶
-- CPU选择：从E5入门CPU到英特尔铂金CPU再到i9-12900K消费级CPU，均有涉猎
-- 新用户尊享DMP渠道价，云服务器ECS/轻量云LS/游戏云GYC产品首月6折
-
-**优惠码**：`DMPqd6666` [点我立即购买](https://hbyidc.com/recommend/OKkxTzgMP6k7)
-
-[![作者推荐](docs/images/zh/hbyun.png)](https://hbyidc.com/recommend/OKkxTzgMP6k7)
+[![](docs/images/zh/tencent-cloud.png)](https://curl.qcloud.com/2hqqUCWI)
 
 ### 星云工艺
 
-[星云工艺 · NebulaCraft](https://www.nebulacraft.cn/games/dst?utm_source=dmp-readme&utm_medium=referral&utm_campaign=readme-ad)，饥荒联机版游戏云面板服。**不用自己部署 DMP**：开通后直接使用房间管理面板，多世界 / 创意工坊模组 / 每日备份全部标配，**¥14/月起**！ <sub>DMP 合作推广</sub>
+[星云工艺 · NebulaCraft](https://www.nebulacraft.cn/games/dst?utm_source=dmp-readme&utm_medium=referral&utm_campaign=readme-ad)，饥荒联机版游戏云面板服。**不用自己部署 DMP**：开通后直接使用房间管理面板，多世界 / 创意工坊模组 / 每日备份全部标配，**¥14/月起**！  
 
 - **机型分档**：E5-2680 v4 / Xeon 8272CL / Ryzen 9 7950X / 9950X 等，2 / 4 / 6 / 8 人档，预算优先或追求单核性能都能选
 - **多世界开服**：森林 + 洞穴开箱即用，可加购扩到最多 6 个世界，海难、火山、猪镇自由搭配
