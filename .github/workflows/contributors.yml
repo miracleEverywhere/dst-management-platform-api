@@ -2,7 +2,7 @@ name: contributors
 
 on:
   schedule:
-    - cron: "53 2 * * 1"
+    - cron: "53 18 * * 0" # UTC 周日 18:53，UTC+8 周一 02:53
   workflow_dispatch:
 
 concurrency:
