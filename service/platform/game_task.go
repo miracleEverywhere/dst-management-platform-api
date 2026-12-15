@@ -160,10 +160,22 @@ func runGameTaskScript(action, script string) {
 	// 脚本名来自白名单常量；cwd 固定为工作目录，脚本内部的 pwd 依赖这一点
 	cmd := exec.CommandContext(ctx, "bash", "-lc", "./"+script)
 	cmd.Dir = cache.CurrentDir
+	// PTY 的 stdin 是终端，apt-get 会当成有人值守：debconf 弹交互对话，Ubuntu 的
+	// needrestart 还会在装完后弹出「选择要重启哪些服务」的对话框。前端只有单向 SSE，
+	// 没法回传按键，任务就永久卡在那里。所以这里强制非交互：
+	//   - DEBIAN_FRONTEND=noninteractive：debconf 的问题取默认答案
+	//   - NEEDRESTART_SUSPEND=1：apt 钩子不跑 needrestart，既不弹窗也不自动重启服务
+	//     （自动重启可能把正在执行安装任务的 DMP 服务本身重启掉）
+	//   - NEEDRESTART_MODE=l：不支持 SUSPEND 的旧版 needrestart 退化为只列服务、不弹窗
+	//   - APT_LISTCHANGES_FRONTEND=none：apt-listchanges 不再分页等待按键
 	cmd.Env = append(os.Environ(),
 		"TERM=xterm-256color",
 		"LANG=en_US.UTF-8",
 		"LC_ALL=en_US.UTF-8",
+		"DEBIAN_FRONTEND=noninteractive",
+		"NEEDRESTART_SUSPEND=1",
+		"NEEDRESTART_MODE=l",
+		"APT_LISTCHANGES_FRONTEND=none",
 	)
 
 	f, err := pty.StartWithSize(cmd, &pty.Winsize{Rows: gameTaskPtyRows, Cols: gameTaskPtyCols})
