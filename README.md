@@ -46,7 +46,7 @@
 
 感谢下方开发者对本项目的代码贡献
 
-![https://github.com/miracleEverywhere/dst-management-platform-api/graphs/contributors](https://contrib.rocks/image?repo=miracleEverywhere/dst-management-platform-api)
+![代码贡献者](docs/images/contributors.png)
 
 感谢以下群友对AI聊天知识库的贡献
 <div>
