@@ -123,9 +123,13 @@ func GameExec(cmdType, worldName, startType string) error {
 		if !ScreenAlive(screenName) {
 			return nil
 		}
+		sessionID, err := screenSessionID(screenName)
+		if err != nil {
+			return nil
+		}
 
 		if out, err := exec.Command("screen",
-			"-S", screenName, "-p", "0", "-X", "stuff", "c_shutdown()\n",
+			"-S", sessionID, "-p", "0", "-X", "stuff", "c_shutdown()\n",
 		).CombinedOutput(); err != nil {
 			return fmt.Errorf("发送 c_shutdown 到 %s: %w, 输出=%s", worldName, err, out)
 		}
@@ -138,7 +142,7 @@ func GameExec(cmdType, worldName, startType string) error {
 			}
 		}
 
-		_ = exec.Command("screen", "-S", screenName, "-X", "quit").Run()
+		_ = exec.Command("screen", "-S", sessionID, "-X", "quit").Run()
 		Logger.Info(fmt.Sprintf("超时强杀 %s", worldName))
 		return nil
 
@@ -155,11 +159,42 @@ func GameExec(cmdType, worldName, startType string) error {
 	}
 }
 
+// screenSessionID 按精确的会话名查找 screen 会话标识（pid.name）。
+// screen 的 -S/-r 按名称前缀匹配会话，世界名互为前缀时直接传名字会歧义或命中错误会话。
+func screenSessionID(name string) (string, error) {
+	out, err := exec.Command("screen", "-ls").CombinedOutput()
+	if err != nil && strings.TrimSpace(string(out)) == "" {
+		return "", fmt.Errorf("执行 screen -ls 失败: %w", err)
+	}
+
+	for _, line := range strings.Split(string(out), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) == 0 {
+			continue
+		}
+
+		// 会话标识格式为 pid.<会话名>，会话名本身可能带点号，只按第一个点号切分。
+		sessionID := fields[0]
+		pos := strings.IndexByte(sessionID, '.')
+		if pos <= 0 || sessionID[pos+1:] != name {
+			continue
+		}
+		// 跳过尚未 wipe 的死亡会话，避免命令命中无效会话。
+		if strings.Contains(line, "(Dead") {
+			continue
+		}
+
+		return sessionID, nil
+	}
+
+	return "", fmt.Errorf("未找到 screen 会话: %s", name)
+}
+
 func ScreenAlive(name string) bool {
 	_ = exec.Command("screen", "-wipe").Run()
-	out, _ := exec.Command("screen", "-ls", name).CombinedOutput()
+	_, err := screenSessionID(name)
 
-	return strings.Contains(string(out), name)
+	return err == nil
 }
 
 func getStartCmd(worldName, screenName, startType string) *exec.Cmd {

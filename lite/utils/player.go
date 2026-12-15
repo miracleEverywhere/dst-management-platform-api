@@ -143,7 +143,12 @@ func onlinePlayersTailLines(maxPlayers int) int {
 // injectConsoleCommand 通过 screen 向游戏控制台发送一行 Lua 命令并回车。
 // 使用 exec.Command 的 argv 形式，命令内容不经过 shell，避免转义问题。
 func injectConsoleCommand(screenName, cmd string) error {
-	out, err := exec.Command("screen", "-S", screenName, "-p", "0", "-X", "stuff", cmd+"\r").CombinedOutput()
+	sessionID, err := screenSessionID(screenName)
+	if err != nil {
+		return err
+	}
+
+	out, err := exec.Command("screen", "-S", sessionID, "-p", "0", "-X", "stuff", cmd+"\r").CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("%w, 输出=%s", err, strings.TrimSpace(string(out)))
 	}

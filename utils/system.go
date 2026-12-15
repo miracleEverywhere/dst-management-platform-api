@@ -340,18 +340,70 @@ func BashCMDOutput(cmd string) (string, string, error) {
 	return stdout.String(), "", nil
 }
 
+// ScreenSessionID 按精确的会话名查找 screen 会话的实际标识（pid.name）。
+// screen 用 -S/-r 选择会话时按名称前缀匹配，Cave 会同时命中 Cave 和 Cave103，
+// 直接传会话名可能因歧义失败或操作到错误的会话，因此命令统一使用精确解析出的 pid.name。
+func ScreenSessionID(screenName string) (string, error) {
+	out, err := exec.Command("screen", "-ls").CombinedOutput()
+	if err != nil && len(bytes.TrimSpace(out)) == 0 {
+		return "", fmt.Errorf("执行 screen -ls 失败: %w", err)
+	}
+
+	for _, line := range strings.Split(string(out), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) == 0 {
+			continue
+		}
+
+		// 会话标识格式为 pid.<会话名>，会话名本身可能带点号，只按第一个点号切分。
+		sessionID := fields[0]
+		pos := strings.IndexByte(sessionID, '.')
+		if pos <= 0 || sessionID[pos+1:] != screenName {
+			continue
+		}
+		// 跳过尚未 wipe 的死亡会话，避免命令命中无效会话。
+		if strings.Contains(line, "(Dead") {
+			continue
+		}
+
+		return sessionID, nil
+	}
+
+	return "", fmt.Errorf("未找到 screen 会话: %s", screenName)
+}
+
+// ScreenQuit 结束指定名称的 screen 会话。
+func ScreenQuit(screenName string) error {
+	sessionID, err := ScreenSessionID(screenName)
+	if err != nil {
+		return err
+	}
+
+	return exec.Command("screen", "-S", sessionID, "-X", "quit").Run()
+}
+
 // ScreenCMD 执行饥荒Console命令
 func ScreenCMD(cmd string, screenName string) error {
-	cmdExec := exec.Command("screen", "-S", screenName, "-p", "0", "-X", "stuff", cmd+"\\n")
+	sessionID, err := ScreenSessionID(screenName)
+	if err != nil {
+		return err
+	}
+
+	cmdExec := exec.Command("screen", "-S", sessionID, "-p", "0", "-X", "stuff", cmd+"\\n")
 	return cmdExec.Run()
 }
 
 // ScreenCMDOutput 执行饥荒Console命令，并从日志中获取输出
 // 自动添加print命令，cmdIdentifier是该命令在日志中输出的唯一标识符
 func ScreenCMDOutput(cmd string, cmdIdentifier string, screenName string, logPath string) (string, error) {
+	sessionID, err := ScreenSessionID(screenName)
+	if err != nil {
+		return "", err
+	}
+
 	stuffArg := "print('" + cmdIdentifier + "' .. 'DMPSCREENCMD' .. tostring(" + cmd + "))\\n"
-	cmdExec := exec.Command("screen", "-S", screenName, "-p", "0", "-X", "stuff", stuffArg)
-	err := cmdExec.Run()
+	cmdExec := exec.Command("screen", "-S", sessionID, "-p", "0", "-X", "stuff", stuffArg)
+	err = cmdExec.Run()
 	if err != nil {
 		return "", err
 	}

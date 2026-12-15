@@ -88,8 +88,7 @@ func (g *Game) createWorlds() error {
 				logger.Logger.Warnf("清理世界失败，删除文件失败: %v", err)
 			}
 			// 清理screen
-			cmd := fmt.Sprintf("screen -X -S %s quit", utils.ShellQuote(fmt.Sprintf("DMP_Cluster_%d_%s", g.room.ID, fileSystemWorld)))
-			err = utils.BashCMD(cmd)
+			err = utils.ScreenQuit(fmt.Sprintf("DMP_Cluster_%d_%s", g.room.ID, fileSystemWorld))
 			if err != nil {
 				logger.Logger.Warnf("清理世界失败，清理SCREEN失败: %v", err)
 			}
@@ -100,26 +99,14 @@ func (g *Game) createWorlds() error {
 }
 
 func (g *Game) worldUpStatus(id int) bool {
-	var (
-		stat  bool
-		err   error
-		world *worldSaveData
-	)
-
-	world, err = g.getWorldByID(id)
+	world, err := g.getWorldByID(id)
 	if err != nil {
 		return false
 	}
 
-	cmd := fmt.Sprintf("ps -ef | grep %s | grep -v grep", utils.ShellQuote(world.screenName))
-	err = utils.BashCMD(cmd)
-	if err != nil {
-		stat = false
-	} else {
-		stat = true
-	}
+	_, err = utils.ScreenSessionID(world.screenName)
 
-	return stat
+	return err == nil
 }
 
 type PerformanceStatus struct {
@@ -149,7 +136,9 @@ func (g *Game) worldPerformanceStatus(id int) PerformanceStatus {
 		return performanceStatus
 	}
 
-	cmd := fmt.Sprintf("ps -ef | grep dontstarve_dedicated_server_nullrenderer | grep Cluster_%d | grep %s | grep -v luajit | grep -vi screen | awk '{print $2}'", g.room.ID, utils.ShellQuote(world.WorldName))
+	clusterPattern := fmt.Sprintf(" -cluster Cluster_%d([[:space:]]|$)", g.room.ID)
+	shardPattern := fmt.Sprintf(" -shard %s([[:space:]]|$)", regexp.QuoteMeta(world.WorldName))
+	cmd := fmt.Sprintf("ps -ef | grep dontstarve_dedicated_server_nullrenderer | grep -E %s | grep -E %s | grep -v luajit | grep -vi screen | awk '{print $2}'", utils.ShellQuote(clusterPattern), utils.ShellQuote(shardPattern))
 	logger.Logger.Debug(cmd)
 	out, _, _ := utils.BashCMDOutput(cmd)
 	logger.Logger.Debug(out)
@@ -316,11 +305,9 @@ func (g *Game) stopWorld(id int) error {
 		logger.Logger.Infof("执行ScreenCMD失败，可能是未运行，忽略: %v, cmd: c_shutdown()", err)
 	}
 
-	killCMD := fmt.Sprintf("screen -S %s -X quit", utils.ShellQuote(world.screenName))
-
 	// 日志出现 Shutting down（或世界自行退出）说明关闭成功，静默结束 screen 会话
 	if g.waitShutdown(id, logPath, offset, constant.GameShutdownLogTimeout) {
-		_ = utils.BashCMD(killCMD)
+		_ = utils.ScreenQuit(world.screenName)
 		g.waitWorldDown(id, constant.GameStopWaitTimeout)
 		return nil
 	}
@@ -328,7 +315,7 @@ func (g *Game) stopWorld(id int) error {
 	// 超时仍未关闭，说明世界可能卡在存档或退出流程，显式杀进程
 	logger.Logger.Warnf("关闭游戏等待超时（%s），未检测到 %q 日志，强制结束进程: %s",
 		constant.GameShutdownLogTimeout, constant.GameShutdownLogKeyword, world.screenName)
-	err = utils.BashCMD(killCMD)
+	err = utils.ScreenQuit(world.screenName)
 	if err != nil {
 		logger.Logger.Infof("结束进程失败，可能是未运行，忽略: %v", err)
 	}
@@ -476,7 +463,12 @@ func (g *Game) getOnlinePlayerList(id int) ([]string, error) {
 		return []string{}, err
 	}
 
-	listScreenCmd := fmt.Sprintf("screen -S %s -p 0 -X stuff \"for i, v in ipairs(TheNet:GetClientTable()) do local col = v.colour; local cstr = col and string.format('%%d,%%d,%%d,%%d', (col[1] or 0)*255, (col[2] or 0)*255, (col[3] or 0)*255, (col[4] or 1)*255) or 'nil'; print(string.format(\\\"playerlist %%s [%%d] %%s <-@dmp@-> %%s <-@dmp@-> %%s <-@dmp@-> %%s <-@dmp@-> %%s <-@dmp@-> %%s <-@dmp@-> %%s\\\", 99999999, i-1, tostring(v.userid), tostring(v.name), tostring(v.prefab), tostring(v.netid), tostring(v.netscore), tostring(v.playerage), cstr)) end$(printf \\\\r)\"\n", utils.ShellQuote(world.screenName))
+	sessionID, err := utils.ScreenSessionID(world.screenName)
+	if err != nil {
+		return []string{}, err
+	}
+
+	listScreenCmd := fmt.Sprintf("screen -S %s -p 0 -X stuff \"for i, v in ipairs(TheNet:GetClientTable()) do local col = v.colour; local cstr = col and string.format('%%d,%%d,%%d,%%d', (col[1] or 0)*255, (col[2] or 0)*255, (col[3] or 0)*255, (col[4] or 1)*255) or 'nil'; print(string.format(\\\"playerlist %%s [%%d] %%s <-@dmp@-> %%s <-@dmp@-> %%s <-@dmp@-> %%s <-@dmp@-> %%s <-@dmp@-> %%s <-@dmp@-> %%s\\\", 99999999, i-1, tostring(v.userid), tostring(v.name), tostring(v.prefab), tostring(v.netid), tostring(v.netscore), tostring(v.playerage), cstr)) end$(printf \\\\r)\"\n", utils.ShellQuote(sessionID))
 	err = utils.BashCMD(listScreenCmd)
 	if err != nil {
 		return []string{}, err

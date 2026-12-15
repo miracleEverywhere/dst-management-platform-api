@@ -11,7 +11,6 @@ import (
 	"dst-management-platform-api/service"
 	"dst-management-platform-api/utils"
 	"dst-management-platform-api/webhook"
-	"fmt"
 	"strconv"
 )
 
@@ -111,8 +110,7 @@ func (s *Service) KillScreen(actor service.Actor, screenName string) service.Res
 		}
 	}
 
-	cmd := fmt.Sprintf("screen -X -S %s quit", utils.ShellQuote(screenName))
-	err := utils.BashCMD(cmd)
+	err := utils.ScreenQuit(screenName)
 	if err != nil {
 		logger.Logger.Warnf("关闭Screen失败: %v", err)
 		return service.Fail(constant.CodePlatformKillScreenFail)
