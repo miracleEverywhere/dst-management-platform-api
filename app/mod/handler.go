@@ -142,6 +142,7 @@ func (h *Handler) settingModConfigValuePut(c *gin.Context) {
 		RoomID      int             `json:"roomID"`
 		WorldID     int             `json:"worldID"`
 		ID          int             `json:"id"`
+		FileURL     string          `json:"file_url"`
 		ModORConfig dst.ModORConfig `json:"modORConfig"`
 	}
 	var reqForm ReqForm
@@ -151,7 +152,7 @@ func (h *Handler) settingModConfigValuePut(c *gin.Context) {
 		return
 	}
 
-	message.Respond(c, h.svc.SettingModConfigValuePut(middleware.Actor(c), reqForm.RoomID, reqForm.WorldID, reqForm.ID, reqForm.ModORConfig))
+	message.Respond(c, h.svc.SettingModConfigValuePut(middleware.Actor(c), reqForm.RoomID, reqForm.WorldID, reqForm.ID, reqForm.FileURL, reqForm.ModORConfig))
 }
 
 func (h *Handler) addEnablePost(c *gin.Context) {

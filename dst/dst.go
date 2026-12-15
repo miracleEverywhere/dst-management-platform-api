@@ -106,24 +106,39 @@ func (g *Game) DeleteUserCachedMod(username string, id int) error {
 	return g.deleteUserCachedMod(username, id)
 }
 
-// GetModConfigureOptions 返回动态表单结构
-func (g *Game) GetModConfigureOptions(worldID, modID int, ugc bool) (*[]ConfigurationOption, error) {
-	return g.getModConfigureOptions(worldID, modID, ugc)
+// GetModConfigureOptions 返回动态表单结构；模组只在用户缓存时回退读取用户缓存。
+func (g *Game) GetModConfigureOptions(worldID, modID int, ugc bool, username string) (*[]ConfigurationOption, error) {
+	return g.getModConfigureOptions(worldID, modID, ugc, username)
 }
 
-// GetModConfigureOptionsValues 返回动态表单数据
-func (g *Game) GetModConfigureOptionsValues(worldID, modID int, ugc bool) (*ModORConfig, error) {
-	return g.getModConfigureOptionsValues(worldID, modID, ugc)
+// GetModDefaultConfig 返回模组在 modinfo.lua 中声明的默认配置
+func (g *Game) GetModDefaultConfig(worldID, modID int, ugc bool, username string) (map[string]any, error) {
+	return g.getModDefaultConfig(worldID, modID, ugc, username)
 }
 
-// ModConfigureOptionsValuesChange 修改mod配置，返回给handler函数保存到数据库
-func (g *Game) ModConfigureOptionsValuesChange(worldID, modID int, modConfig *ModORConfig) error {
+// MergeModConfigOptions 按当前 modinfo.lua 合并模组配置
+func (g *Game) MergeModConfigOptions(worldID, modID int, ugc bool, username string, configurationOptions map[string]any) (map[string]any, error) {
+	return g.mergeModConfigOptions(worldID, modID, ugc, username, configurationOptions)
+}
+
+// GetModConfigEntry 读取当前目标中某模组的 modoverrides 条目
+func (g *Game) GetModConfigEntry(worldID, modID int) (*ModORConfig, bool, error) {
+	return g.getModConfigEntry(worldID, modID)
+}
+
+// ModConfigureOptionsValuesChange 修改已启用模组的配置，返回是否实际写入了文件
+func (g *Game) ModConfigureOptionsValuesChange(worldID, modID int, modConfig *ModORConfig) (bool, error) {
 	return g.modConfigureOptionsValuesChange(worldID, modID, modConfig)
 }
 
 // ModEnable 启用mod，保存文件，返回给handler函数保存到数据库
 func (g *Game) ModEnable(worldID, modID int, ugc bool) error {
 	return g.modEnable(worldID, modID, ugc)
+}
+
+// ModEnableWithConfig 使用给定配置启用模组，已启用的世界保留各自配置
+func (g *Game) ModEnableWithConfig(modID int, configurationOptions map[string]any) error {
+	return g.modEnableWithConfig(modID, configurationOptions)
 }
 
 // GetEnabledMods 获取启用的mod列表

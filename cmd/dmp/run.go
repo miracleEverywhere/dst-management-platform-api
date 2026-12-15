@@ -87,6 +87,7 @@ func run() {
 	mapImageDao := dao.NewMapImageDAO(db.DB)
 	roomAISettingDao := dao.NewRoomAISettingDAO(db.DB)
 	modInfoDao := dao.NewModInfoDAO(db.DB)
+	modConfigDao := dao.NewModConfigDAO(db.DB)
 	bannedModDao := dao.NewBannedModDAO(db.DB)
 	cloudLinkDao := dao.NewCloudLinkDAO(db.DB)
 	cloudFavoriteMapDao := dao.NewCloudFavoriteMapDAO(db.DB)
@@ -172,7 +173,7 @@ func run() {
 	// 初始化即注册路由
 	// 业务依赖统一在 service 层构造，app 层 handler 只接收 service
 	roomSvc := roomsvc.New(userDao, roomDao, worldDao, roomSettingDao, favoriteDao, globalSettingDao, uidMapDao, roomAISettingDao, aiManager)
-	modSvc := modsvc.New(roomDao, worldDao, userDao, modInfoDao, bannedModDao)
+	modSvc := modsvc.New(roomDao, worldDao, userDao, modInfoDao, modConfigDao, bannedModDao)
 
 	user.NewHandler(usersvc.New(userDao)).RegisterRoutes(r)
 	room.NewHandler(roomSvc).RegisterRoutes(r)
