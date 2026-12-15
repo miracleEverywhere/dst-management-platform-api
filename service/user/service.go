@@ -14,12 +14,16 @@ import (
 
 // Service 用户模块业务实现，不依赖 gin
 type Service struct {
-	userDao *dao.UserDAO
+	userDao      *dao.UserDAO
+	modConfigDao *dao.ModConfigDAO
 }
 
 // New 创建用户模块 service
-func New(userDao *dao.UserDAO) *Service {
-	return &Service{userDao: userDao}
+func New(userDao *dao.UserDAO, modConfigDao *dao.ModConfigDAO) *Service {
+	return &Service{
+		userDao:      userDao,
+		modConfigDao: modConfigDao,
+	}
 }
 
 // Registered 是否尚未注册任何用户

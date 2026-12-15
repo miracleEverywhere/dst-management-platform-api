@@ -59,3 +59,12 @@ func (d *ModConfigDAO) SaveModConfig(username string, modID int, options map[str
 		DoUpdates: clause.AssignmentColumns([]string{"configuration_options", "updated_at"}),
 	}).Create(&config).Error
 }
+
+// DeleteByUsername 删除用户保存的全部模组配置。
+func (d *ModConfigDAO) DeleteByUsername(username string) error {
+	if username == "" {
+		return gorm.ErrInvalidData
+	}
+
+	return d.db.Where("username = ?", username).Delete(&models.ModConfig{}).Error
+}

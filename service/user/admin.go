@@ -108,6 +108,11 @@ func (s *Service) DeleteUser(user models.User) service.Result {
 		logger.Logger.Warnf("清理用户模组缓存失败, username: %s, err: %v", dbUser.Username, err)
 	}
 
+	// 清理该用户保存的模组配置，清理失败不影响用户删除结果
+	if err = s.modConfigDao.DeleteByUsername(dbUser.Username); err != nil {
+		logger.Logger.Warnf("清理用户模组配置失败, username: %s, err: %v", dbUser.Username, err)
+	}
+
 	return service.Msg("delete success", nil)
 }
 

@@ -175,7 +175,7 @@ func run() {
 	roomSvc := roomsvc.New(userDao, roomDao, worldDao, roomSettingDao, favoriteDao, globalSettingDao, uidMapDao, roomAISettingDao, aiManager)
 	modSvc := modsvc.New(roomDao, worldDao, userDao, modInfoDao, modConfigDao, bannedModDao)
 
-	user.NewHandler(usersvc.New(userDao)).RegisterRoutes(r)
+	user.NewHandler(usersvc.New(userDao, modConfigDao)).RegisterRoutes(r)
 	room.NewHandler(roomSvc).RegisterRoutes(r)
 	mod.NewHandler(modSvc).RegisterRoutes(r)
 	dashboard.NewHandler(dashboardsvc.New(userDao, roomDao, roomSettingDao, globalSettingDao)).RegisterRoutes(r)
