@@ -6,7 +6,7 @@
 
 DMP（Don't Starve Together Management Platform）是一个饥荒联机版服务器管理平台。本仓库包含 Go 后端，以及由独立前端仓库构建后嵌入二进制的静态资源；同一份代码另有一个精简版入口（`cmd/dmp-lite`），其前端以磁盘目录分发。
 
-- Go 工具链：`go.mod` 指定 Go 1.27.4；模块路径为 `dst-management-platform-api`。升级 Go 版本时同步 `go.mod`、`.github/workflows/go.yml` 与 `docker/Dockerfile` 中的 `golang` 版本。
+- Go 工具链：`go.mod` 指定 Go 1.27.5；模块路径为 `dst-management-platform-api`。升级 Go 版本时同步 `go.mod`、`.github/workflows/go.yml` 与 `docker/Dockerfile` 中的 `golang` 版本。
 - 主程序技术栈：HTTP 用 Gin，数据访问用 GORM + SQLite，任务调度用 gocron，日志用 Zap。
 - 仓库有两个 `main` 入口，都放在 `cmd/` 下，不使用构建标签：
   - 主程序 `cmd/dmp/`：完整功能，产物为 `dmp`。
