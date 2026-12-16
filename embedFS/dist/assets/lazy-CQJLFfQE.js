@@ -1,0 +1,1 @@
+import{X as e,ft as t,ut as n}from"./runtime-core.esm-bundler-CqAG8Bfi.js";import{c as r}from"./theme-BXIf50zj.js";var i=r({eager:Boolean},`lazy`);function a(r,i){let a=n(!1),o=t(()=>a.value||r.eager||i.value);e(i,()=>a.value=!0);function s(){r.eager||(a.value=!1)}return{isBooted:a,hasContent:o,onAfterLeave:s}}export{a as n,i as t};

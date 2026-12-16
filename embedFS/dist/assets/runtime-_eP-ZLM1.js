@@ -1,0 +1,1 @@
+import{L as e,d as t}from"./runtime-core.esm-bundler-CqAG8Bfi.js";import n from"./singleLog-BIGXHVHG.js";var r={__name:`runtime`,setup(r){return(r,i)=>(e(),t(n,{type:`runtime`}))}};export{r as default};

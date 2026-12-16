@@ -1,0 +1,1 @@
+import{L as e,V as t,p as n,v as r}from"./runtime-core.esm-bundler-CqAG8Bfi.js";import{D as i}from"./index-ChASIzxm.js";var a={},o={class:`layout-wrapper layout-blank`,"data-allow-mismatch":``};function s(i,a){let s=t(`router-view`);return e(),n(`div`,o,[r(s)])}var c=i(a,[[`render`,s]]);export{c as default};
