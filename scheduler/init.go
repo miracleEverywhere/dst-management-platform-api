@@ -3,23 +3,28 @@ package scheduler
 import (
 	"dst-management-platform-api/database/dao"
 	"dst-management-platform-api/logger"
+	"errors"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
-	"github.com/go-co-op/gocron"
+	"github.com/go-co-op/gocron/v2"
+	"github.com/google/uuid"
+)
+
+var (
+	timeWithSeconds    = regexp.MustCompile(`(?m)^\d{1,2}:\d\d:\d\d$`)
+	timeWithoutSeconds = regexp.MustCompile(`(?m)^\d{1,2}:\d\d$`)
 )
 
 // Start 开启定时任务
 func Start(roomDao *dao.RoomDAO, worldDao *dao.WorldDAO, roomSettingDao *dao.RoomSettingDAO, globalSettingDao *dao.GlobalSettingDAO, uidMapDao *dao.UidMapDAO) {
 	DBHandler = newDBHandler(roomDao, worldDao, roomSettingDao, globalSettingDao, uidMapDao)
-	// 注册panic处理，任务执行中的panic由gocron捕获，避免整个进程退出
-	gocron.SetPanicHandler(func(jobName string, recoverData interface{}) {
-		logger.Logger.Errorf("[定时任务]：任务[%s]执行发生panic，已恢复, err: %v", jobName, recoverData)
-	})
 	initJobs()
 	registerJobs()
-	go Scheduler.StartAsync()
+	Scheduler.Start()
 }
 
 // UpdateJob 更新指定任务
@@ -28,36 +33,57 @@ func UpdateJob(jobConfig *JobConfig) error {
 	jobMutex.Lock()
 	defer jobMutex.Unlock()
 
-	// 添加新任务
-	var job *gocron.Job
-	var err error
-
-	if err = ValidateInterval(jobConfig.TimeType, jobConfig.Interval); err != nil {
+	if err := ValidateInterval(jobConfig.TimeType, jobConfig.Interval); err != nil {
 		return fmt.Errorf("%w, 任务名: %s", err, jobConfig.Name)
+	}
+
+	var definition gocron.JobDefinition
+	jobOptions := []gocron.JobOption{
+		gocron.WithEventListeners(gocron.AfterJobRunsWithPanic(
+			// 任务执行中的panic由gocron捕获并交给监听器记录日志，避免整个进程退出
+			func(_ uuid.UUID, jobName string, recoverData any) {
+				logger.Logger.Errorf("[定时任务]：任务[%s]执行发生panic，已恢复, err: %v", jobName, recoverData)
+			},
+		)),
 	}
 
 	switch jobConfig.TimeType {
 	case SecondType:
-		job, err = Scheduler.Every(jobConfig.Interval).Seconds().Do(jobConfig.Func, jobConfig.Args...)
+		definition = gocron.DurationJob(time.Duration(jobConfig.Interval) * time.Second)
+		// 与v1保持一致：间隔任务创建后立即执行一次，之后按间隔调度
+		jobOptions = append(jobOptions, gocron.WithStartAt(gocron.WithStartImmediately()))
 	case MinuteType:
-		job, err = Scheduler.Every(jobConfig.Interval).Minutes().Do(jobConfig.Func, jobConfig.Args...)
+		definition = gocron.DurationJob(time.Duration(jobConfig.Interval) * time.Minute)
+		jobOptions = append(jobOptions, gocron.WithStartAt(gocron.WithStartImmediately()))
 	case HourType:
-		job, err = Scheduler.Every(jobConfig.Interval).Hours().Do(jobConfig.Func, jobConfig.Args...)
+		definition = gocron.DurationJob(time.Duration(jobConfig.Interval) * time.Hour)
+		jobOptions = append(jobOptions, gocron.WithStartAt(gocron.WithStartImmediately()))
 	case DayType:
-		job, err = Scheduler.Every(1).Day().At(jobConfig.DayAt).Do(jobConfig.Func, jobConfig.Args...)
+		atTimes, err := parseDayAt(jobConfig.DayAt)
+		if err != nil {
+			return fmt.Errorf("%w, 任务名: %s", err, jobConfig.Name)
+		}
+		definition = gocron.DailyJob(1, gocron.NewAtTimes(atTimes[0], atTimes[1:]...))
 	default:
 		return fmt.Errorf("未知的时间类型: %s, 任务名: %s", jobConfig.TimeType, jobConfig.Name)
 	}
 
 	logger.Logger.Debugf("正在创建定时任务, name: %v, type: %v", jobConfig.Name, jobConfig.TimeType)
 
+	job, err := Scheduler.NewJob(definition, gocron.NewTask(jobConfig.Func, jobConfig.Args...), jobOptions...)
 	if err != nil {
 		return err
 	}
 
 	// 移除现有任务，必须在创建成功之后，保留旧任务作为失败回退
 	if oldJob, exists := currentJobs[jobConfig.Name]; exists {
-		Scheduler.RemoveByReference(oldJob)
+		if err := Scheduler.RemoveJob(oldJob.ID()); err != nil {
+			removeErr := Scheduler.RemoveJob(job.ID())
+			if removeErr != nil {
+				logger.Logger.Errorf("回滚新定时任务[%s]失败, err: %v", jobConfig.Name, removeErr)
+			}
+			return fmt.Errorf("移除已有定时任务[%s]失败: %w", jobConfig.Name, err)
+		}
 		delete(currentJobs, jobConfig.Name)
 		logger.Logger.Debug(fmt.Sprintf("发现已存在定时任务[%s]，移除", jobConfig.Name))
 	}
@@ -74,10 +100,35 @@ func DeleteJob(jobName string) {
 	defer jobMutex.Unlock()
 
 	if job, exists := currentJobs[jobName]; exists {
-		Scheduler.RemoveByReference(job)
+		if err := Scheduler.RemoveJob(job.ID()); err != nil {
+			logger.Logger.Warnf("删除定时任务[%s]失败: %v", jobName, err)
+		}
 		delete(currentJobs, jobName)
 		logger.Logger.Debug(fmt.Sprintf("删除定时任务[%s]", jobName))
 	}
+}
+
+// parseDayAt 解析每日任务的执行时间，兼容HH:MM、HH:MM:SS以及分号分隔的多个时间。
+func parseDayAt(value string) ([]gocron.AtTime, error) {
+	parts := strings.Split(value, ";")
+	atTimes := make([]gocron.AtTime, 0, len(parts))
+	for _, part := range parts {
+		var layout string
+		switch {
+		case timeWithSeconds.MatchString(part):
+			layout = "15:04:05"
+		case timeWithoutSeconds.MatchString(part):
+			layout = "15:04"
+		default:
+			return nil, errors.New("gocron: the given time format is not supported")
+		}
+		parsed, err := time.Parse(layout, part)
+		if err != nil {
+			return nil, errors.New("gocron: the given time format is not supported")
+		}
+		atTimes = append(atTimes, gocron.NewAtTime(uint(parsed.Hour()), uint(parsed.Minute()), uint(parsed.Second())))
+	}
+	return atTimes, nil
 }
 
 // GetJobsByType 根据任务名获取定时任务

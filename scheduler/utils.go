@@ -21,15 +21,23 @@ import (
 	"sync"
 	"time"
 
-	"github.com/go-co-op/gocron"
+	"github.com/go-co-op/gocron/v2"
 )
 
 var (
-	Scheduler   = gocron.NewScheduler(time.Local)
+	Scheduler   = newScheduler()
 	jobMutex    sync.RWMutex
-	currentJobs = make(map[string]*gocron.Job)
+	currentJobs = make(map[string]gocron.Job)
 	DBHandler   *Handler
 )
+
+func newScheduler() gocron.Scheduler {
+	s, err := gocron.NewScheduler(gocron.WithLocation(time.Local))
+	if err != nil {
+		panic(fmt.Sprintf("创建定时任务调度器失败: %v", err))
+	}
+	return s
+}
 
 type JobConfig struct {
 	Name     string
