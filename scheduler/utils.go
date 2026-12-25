@@ -197,10 +197,10 @@ func getLocalGameVersion() int {
 }
 
 func getLocalGameVersionDarwin() int {
-	// strings dontstarve_dedicated_server_nullrenderer | grep -A1 "cfg:%s" | tail -1
+	// strings dontstarve_dedicated_server_nullrenderer | grep -A2 "cfg:%s" | tail -1
 
 	binPath := filepath.Join(constant.DarwinDstBinDir, "dontstarve_dedicated_server_nullrenderer")
-	cmd := fmt.Sprintf("strings %s | grep -A1 \"cfg:%%s\" | tail -1", binPath)
+	cmd := fmt.Sprintf("strings %s | grep -A2 \"cfg:%%s\" | tail -1", binPath)
 
 	out, errSystem, errGo := utils.BashCMDOutput(cmd)
 	if errGo != nil || errSystem != "" {
